@@ -12,6 +12,7 @@ python scaffold.py
 
 - [x] **1.** GaussianPolicy
 - [x] **2.** gaussian_kl
+- [x] **3.** collect_segments
 
 ---
 
