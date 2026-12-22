@@ -14,6 +14,7 @@ python scaffold.py
 - [x] **2.** gaussian_kl
 - [x] **3.** collect_segments
 - [x] **4.** truncated_gae
+- [x] **5.** surrogate_objective
 
 ---
 

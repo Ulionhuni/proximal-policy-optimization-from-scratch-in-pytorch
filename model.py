@@ -105,3 +105,16 @@ def truncated_gae(rewards, values, dones, gamma=0.99, lam=0.95):
         advantages[t] = next_adv
     return advantages
 
+# Step 5 - surrogate_objective
+import torch
+
+
+def surrogate_objective(log_prob, old_log_prob, advantages, eps=None):
+    """L^CPI (eps None) or L^CLIP, averaged over the samples."""
+    ratio = torch.exp(log_prob - old_log_prob)
+    surrogate = ratio * advantages
+    if eps is not None: 
+        clipped = torch.clamp(ratio, 1 - eps, 1 + eps) * advantages
+        surrogate = torch.min(surrogate, clipped)
+    return surrogate.mean()
+
