@@ -89,3 +89,19 @@ def collect_segments(env, obs, policy, value_fn, T, generator=None):
         batch["values"].append(value_fn(torch.as_tensor(obs, dtype=torch.float32)))
     return {k: torch.stack(v) for k, v in batch.items()}, obs
 
+# Step 4 - truncated_gae
+import torch
+
+
+def truncated_gae(rewards, values, dones, gamma=0.99, lam=0.95):
+    """Truncated GAE for a (T, N) segment; values has T + 1 rows."""
+    T = rewards.shape[0]
+    advantages = torch.zeros_like(rewards)
+    next_adv = torch.zeros_like(rewards[0]) # A_T = 0
+    for t in range(T - 1, -1, -1):
+        not_done = 1.0 - dones[t]
+        delta= rewards[t] + gamma * not_done * values[t + 1] - values[t]
+        next_adv = delta + gamma * lam * not_done * next_adv
+        advantages[t] = next_adv
+    return advantages
+
