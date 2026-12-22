@@ -118,3 +118,22 @@ def surrogate_objective(log_prob, old_log_prob, advantages, eps=None):
         surrogate = torch.min(surrogate, clipped)
     return surrogate.mean()
 
+# Step 6 - kl_penalty_objective
+import torch
+
+
+def kl_penalty_objective(log_prob, old_log_prob, advantages, kl, beta):
+    """Mean of r_t A_t - beta KL_t."""
+    ratios = torch.exp(log_prob - old_log_prob)
+    surrogate = ratios * advantages
+    return (surrogate - beta * kl).mean()
+
+
+def update_beta(beta, d, d_targ):
+    """Halve beta if d < d_targ / 1.5, double it if d > 1.5 d_targ."""
+    if d < d_targ / 1.5:
+        return beta / 2
+    if d > 1.5 * d_targ:
+        return 2 * beta
+    return beta
+
