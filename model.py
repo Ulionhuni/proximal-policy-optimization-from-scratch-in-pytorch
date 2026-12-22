@@ -137,3 +137,57 @@ def update_beta(beta, d, d_targ):
         return 2 * beta
     return beta
 
+# Step 7 - ppo_update
+import torch
+
+
+def ppo_update(policy, value_net, optimizer, batch, kind, eps=0.2, beta=1.0, d_targ=None, epochs=10,
+               minibatch=64, gamma=0.99, lam=0.95, generator=None):
+    """K epochs of minibatch steps on (value loss - objective); returns {"kl", "clip_frac", "beta"}."""
+    adv = truncated_gae(batch["rewards"], batch["values"], batch["dones"], gamma, lam)
+    targets = adv + batch["values"][:-1]
+
+    n = adv.numel()
+    obs = batch["obs"].reshape(n, -1)
+    actions = batch["actions"].reshape(n, -1)
+    old_log_prob = batch["log_probs"].reshape(n)
+    adv = adv.reshape(n)
+    targets = targets.reshape(n)
+
+    # Freeze the old policy's distribution
+    with torch.no_grad(): 
+        old_mean, old_log_std = policy(obs)
+
+    # Several epoch of minibatch steps on the same data
+    for _ in range(epochs):
+        perm = torch.randperm(n, generator=generator)
+        for start in range(0, n, minibatch):
+            b = perm[start:start + minibatch]
+            mean, log_std = policy(obs[b])
+            log_prob = gaussian_log_prob(mean, log_std, actions[b])
+
+            if kind == "kl":
+                kl = gaussian_kl(old_mean[b], old_log_std[b], mean, log_std)
+                objective = kl_penalty_objective(log_prob, old_log_prob[b], adv[b], kl, beta)
+            else: 
+                clip_eps = eps if kind == "clip" else None
+                objective = surrogate_objective(log_prob, old_log_prob[b], adv[b], clip_eps)
+            
+            value_loss = ((value_net(obs[b]).squeeze(-1) - targets[b]) ** 2).mean()
+
+            optimizer.zero_grad()
+            (value_loss - objective).backward()
+            optimizer.step()
+    
+    # How far did the policy move 
+    with torch.no_grad(): 
+        mean, log_std = policy(obs)
+        d = gaussian_kl(old_mean, old_log_std, mean, log_std).mean().item()
+        ratio = torch.exp(gaussian_log_prob(mean, log_std, actions) - old_log_prob)
+        clip_frac = ((ratio - 1).abs() > eps).float().mean().item()
+    
+    if kind == "kl" and d_targ is not None:
+        beta = update_beta(beta, d, d_targ)
+    
+    return {"kl": d, "clip_frac": clip_frac, "beta": float(beta)}
+
