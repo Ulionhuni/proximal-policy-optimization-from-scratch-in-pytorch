@@ -11,6 +11,7 @@ python scaffold.py
 ## Steps
 
 - [x] **1.** GaussianPolicy
+- [x] **2.** gaussian_kl
 
 ---
 
