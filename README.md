@@ -18,6 +18,7 @@ python scaffold.py
 - [x] **6.** kl_penalty_objective
 - [x] **7.** ppo_update
 - [x] **8.** train_ppo
+- [x] **9.** SharedActorCritic
 
 ---
 

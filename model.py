@@ -227,3 +227,40 @@ def train_ppo(env_name, kind, eps=0.2, beta=1.0, d_targ=None, total_steps=20480,
         "value_net": value_net,
     }
 
+# Step 9 - SharedActorCritic
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+
+class SharedActorCritic(nn.Module):
+    """A shared 64-64 tanh trunk with a softmax policy head and a value head."""
+
+    def __init__(self, obs_dim, n_actions, hidden=64):
+        super().__init__()
+        self.trunk = nn.Sequential(
+            nn.Linear(obs_dim, hidden),
+            nn.Tanh(),
+            nn.Linear(hidden, hidden), 
+            nn.Tanh()
+        )
+        self.pi_head = nn.Linear(hidden, n_actions)
+        self.v_head = nn.Linear(hidden, 1)
+
+    def forward(self, obs):
+        h = self.trunk(obs)
+        return self.pi_head(h), self.v_head(h).squeeze(-1)
+
+    def log_prob(self, obs, actions):
+        logits, _ = self(obs)
+        log_p = F.log_softmax(logits, dim=-1)
+        return log_p.gather(-1, actions.unsqueeze(-1)).squeeze(-1)
+
+    def value(self, obs):
+        return self(obs)[1]
+
+    def sample(self, obs, generator=None):
+        logits, _ = self(obs)
+        probs = F.softmax(logits, dim=-1)
+        return torch.multinomial(probs, 1, generator=generator).squeeze(-1)
+
