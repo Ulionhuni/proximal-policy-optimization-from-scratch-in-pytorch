@@ -17,6 +17,7 @@ python scaffold.py
 - [x] **5.** surrogate_objective
 - [x] **6.** kl_penalty_objective
 - [x] **7.** ppo_update
+- [x] **8.** train_ppo
 
 ---
 

@@ -191,3 +191,39 @@ def ppo_update(policy, value_net, optimizer, batch, kind, eps=0.2, beta=1.0, d_t
     
     return {"kl": d, "clip_frac": clip_frac, "beta": float(beta)}
 
+# Step 8 - train_ppo
+import torch
+
+
+def train_ppo(env_name, kind, eps=0.2, beta=1.0, d_targ=None, total_steps=20480, n_actors=4, T=128, epochs=10,
+              minibatch=64, lr=3e-4, seed=0):
+    """PPO, actor-critic style: collect N x T samples, update, repeat. Returns returns, stats and the networks."""
+    torch.manual_seed(seed)
+    gen = torch.Generator().manual_seed(seed)
+    env = make_env(env_name, n_actors, seed)
+
+    policy = GaussianPolicy(env.obs_dim, env.act_dim)
+    value_net = mlp(env.obs_dim, 1)
+    optimizer = torch.optim.Adam(
+        list(policy.parameters()) + list(value_net.parameters()), lr = lr, foreach=True
+    )
+    def value_fn(o):
+        return value_net(o).squeeze(-1)
+
+    
+    obs = env.reset()                                
+    all_stats = []
+    for _ in range(total_steps // (n_actors * T)):
+        batch, obs = collect_segments(env, obs, policy, value_fn, T, gen)
+        stats = ppo_update(policy, value_net, optimizer, batch, kind, eps, beta,
+                           d_targ, epochs, minibatch, generator=gen)
+        beta = stats["beta"]                         
+        all_stats.append(stats)
+
+    return {
+        "returns": env.episode_returns,
+        "stats": all_stats,
+        "policy": policy,
+        "value_net": value_net,
+    }
+
