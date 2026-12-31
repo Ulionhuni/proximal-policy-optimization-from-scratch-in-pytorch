@@ -264,3 +264,23 @@ class SharedActorCritic(nn.Module):
         probs = F.softmax(logits, dim=-1)
         return torch.multinomial(probs, 1, generator=generator).squeeze(-1)
 
+# Step 10 - combined_objective
+import torch
+import torch.nn.functional as F
+
+
+def combined_objective(net, obs, actions, old_log_prob, advantages, value_targets, eps, c1=1.0, c2=0.01):
+    """L^CLIP - c1 L^VF + c2 S for a shared network; returns (objective, parts)."""
+    logits, values = net(obs)
+
+    log_pi = F.log_softmax(logits, dim=-1)
+    log_probs = log_pi.gather(-1, actions.long().unsqueeze(-1)).squeeze(-1)
+
+    clip = surrogate_objective(log_probs, old_log_prob, advantages, eps)
+    vf = ((values - value_targets) ** 2).mean()
+    entropy = -(log_pi.exp() * log_pi).sum(dim=-1).mean()
+
+    objective = clip - c1 * vf + c2 * entropy
+    parts = {"clip": clip.item(), "vf": vf.item(), "entropy": entropy.item()}
+    return objective, parts
+
