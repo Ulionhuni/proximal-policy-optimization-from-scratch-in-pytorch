@@ -20,6 +20,7 @@ python scaffold.py
 - [x] **8.** train_ppo
 - [x] **9.** SharedActorCritic
 - [x] **10.** combined_objective
+- [x] **11.** train_shared
 
 ---
 

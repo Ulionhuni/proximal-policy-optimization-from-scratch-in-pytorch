@@ -284,3 +284,58 @@ def combined_objective(net, obs, actions, old_log_prob, advantages, value_target
     parts = {"clip": clip.item(), "vf": vf.item(), "entropy": entropy.item()}
     return objective, parts
 
+# Step 11 - train_shared
+import torch
+
+
+def train_shared(env_name="cartpole", total_steps=40960, n_actors=8, T=128, epochs=3, minibatch=256, lr=2.5e-4,
+                 eps=0.1, c1=1.0, c2=0.01, gamma=0.99, lam=0.95, seed=0):
+    """PPO with a shared policy-and-value network; step size and clip range annealed by alpha = 1 - u / U."""
+    # Seed, env, net
+    torch.manual_seed(seed)
+    gen = torch.Generator().manual_seed(seed)
+    env = make_env(env_name, n_actors, seed)
+    net = SharedActorCritic(env.obs_dim, env.act_dim)
+    optimizer = torch.optim.Adam(net.parameters(), lr=lr, foreach=True)
+    obs = env.reset()
+
+    U = total_steps // (n_actors * T)
+    log = []
+    for u in range(U):
+        # Linear annealing of step size and clipping range
+        alpha = 1 - u / U
+        for group in optimizer.param_groups:
+            group["lr"] = lr * alpha
+        eps_u = eps * alpha
+
+        # Rollout with the current (soon to be "old") policy
+        batch, obs = collect_segments(env, obs, net, net.value, T, gen)
+        advantages = truncated_gae(batch["rewards"], batch["values"], batch["dones"], gamma, lam)
+        targets = advantages + batch["values"][:-1]
+
+        # Flatten (T, N, ...) -> (n, ...)
+        n = advantages.numel()
+        b_obs = batch["obs"].reshape(n, -1)
+        b_actions = batch["actions"].reshape(n)
+        b_old_log_prob = batch["log_probs"].reshape(n)
+        b_advantages = advantages.reshape(n)
+        b_targets = targets.reshape(n)
+
+        # Several epochs of minibatch ascent on the combined objective
+        for _ in range(epochs):
+            perm = torch.randperm(n, generator=gen)
+            for start in range(0, n, minibatch):
+                idx = perm[start: start+minibatch]
+                objective, parts = combined_objective(
+                    net, b_obs[idx], b_actions[idx], b_old_log_prob[idx],
+                    b_advantages[idx], b_targets[idx], eps_u, c1, c2,
+                )
+                optimizer.zero_grad()
+                (-objective).backward()
+                optimizer.step()
+        
+        # Diagnostics from the last minibatch
+        log.append({"alpha": alpha, "lr": lr * alpha, "eps": eps_u, **parts})
+    
+    return {"returns": env.episode_returns, "log": log, "net": net}
+
